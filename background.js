@@ -33,6 +33,11 @@ async function applyPageAction(tabId, payload) {
     await browser.pageAction.show(tabId);
 }
 
+// Popups open and close constantly; a short TTL keeps repeat opens of the same page
+// from re-hitting the site, without ever serving stale metadata for long.
+const REMOTE_TTL_MS = 60_000;
+const remoteCache = new Map(); // url -> {payload, at}
+
 /**
  * Re-requests the page the way a link-preview bot would: no cookies, so sites that
  * serve an app shell to a logged-in session (x.com does) hand over the real card
@@ -43,6 +48,13 @@ async function fetchAnonymously(url) {
     if (!/^https?:$/i.test(new URL(url).protocol)) {
         throw new Error('Only http(s) pages can be re-fetched');
     }
+
+    const now = Date.now();
+    for (const [key, entry] of remoteCache) {
+        if (now - entry.at > REMOTE_TTL_MS) remoteCache.delete(key);
+    }
+    const cached = remoteCache.get(url);
+    if (cached) return cached.payload;
 
     const response = await fetch(url, {
         credentials: 'omit',
@@ -59,7 +71,9 @@ async function fetchAnonymously(url) {
     const doc = new DOMParser().parseFromString(html, 'text/html');
     const finalUrl = response.url || url;
 
-    return scanDocument(doc, {url: finalUrl, base: finalUrl, view: 'remote'});
+    const payload = scanDocument(doc, {url: finalUrl, base: finalUrl, view: 'remote'});
+    remoteCache.set(url, {payload, at: Date.now()});
+    return payload;
 }
 
 browser.runtime.onMessage.addListener((message, sender) => {

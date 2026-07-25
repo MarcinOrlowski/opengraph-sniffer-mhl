@@ -144,6 +144,20 @@ body {
     margin-bottom: 10px;
 }
 
+.btn-view {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+/* Marks the anonymous fetch when it disagrees with what the page declares. */
+.dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: currentColor;
+}
+
 .btn-view[aria-pressed="true"] {
     background: var(--accent);
     color: var(--accent-fg);

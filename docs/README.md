@@ -17,11 +17,14 @@ Twitter Card metadata, and lets you grab the thumbnail URL in one click.
   - *Save* drops the image straight into your downloads folder, naming it after the URL (extension
     filled in from `og:image:type` when the URL has none); shift-click it to pick the location
     instead,
-  - **Check as crawler** - re-requests the same URL *without your cookies*, the way Slack,
-    Signal or Discord fetch it, then lets you switch between **Page DOM** and **Anonymous
-    fetch**. Sites that serve an app shell to logged-in sessions (x.com does exactly this)
-    declare placeholder tags in your browser and the real card metadata to anonymous
-    fetchers; this shows you both,
+  - a **DOM / Crawler** switch. On opening, the extension also re-requests the URL *without your
+    cookies*, the way Slack, Signal or Discord fetch it. The DOM view stays selected and a dot marks
+    the fetched view when the two disagree: it is a second opinion, never a silent substitution,
+    because on a page you are logged into an anonymous request returns a *different* page (login
+    wall, 404) whose tags may well be richer while describing something else. Sites that serve an
+    app shell to logged-in sessions (x.com does exactly this) declare placeholder tags in your
+    browser and the real card metadata to anonymous fetchers; this shows you both. Results are
+    cached for a minute, so reopening the popup does not re-hit the site,
   - a thumbnail strip when the page declares more than one image candidate,
   - every `og:`, `twitter:`, `article:`, `book:`, `profile:`, `video:`, `music:` and `fb:`
     tag, each with its own copy button.

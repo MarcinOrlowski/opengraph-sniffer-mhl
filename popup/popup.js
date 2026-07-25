@@ -10,7 +10,8 @@ let selectedImageIndex = 0;
 // the same URL returns, which is what Slack/Signal/Discord actually preview.
 const views = {dom: null, remote: null};
 let activeView = 'dom';
-let remoteState = 'idle'; // idle | loading
+let remoteState = 'idle'; // idle | loading | error
+let remoteError = null;
 let tabUrl = null;
 
 /* helpers ------------------------------------------------------------------ */
@@ -261,40 +262,68 @@ function tagTotal(payload) {
     return payload ? payload.counts.og + payload.counts.twitter : 0;
 }
 
-/** Either the "check as crawler" trigger, or a DOM/crawler switch once both exist. */
+/** Tag identity, used to tell whether the anonymous fetch disagrees with the DOM. */
+function payloadSignature(payload) {
+    return payload ? JSON.stringify(payload.tags.map((t) => [t.key, t.value])) : '';
+}
+
+function viewsDiffer() {
+    return Boolean(views.dom && views.remote)
+        && payloadSignature(views.dom) !== payloadSignature(views.remote);
+}
+
+function viewButton(key, label, marked) {
+    return el(
+        'button',
+        {
+            type: 'button',
+            class: 'btn btn-view',
+            'aria-pressed': String(activeView === key),
+            title: marked ? 'This differs from what the page itself declares' : null,
+            onclick: () => {
+                activeView = key;
+                selectedImageIndex = 0;
+                render();
+            },
+        },
+        [
+            el('span', {text: label}),
+            marked ? el('span', {
+                class: 'dot',
+                'aria-label': 'differs from the page'
+            }) : null,
+        ]
+    );
+}
+
+/**
+ * The DOM view is always offered and always wins by default; the anonymous fetch
+ * is a second opinion, never a silent substitution. Its button only carries the
+ * difference marker, so a page that agrees with itself looks quiet.
+ */
 function renderSourceBar() {
+    if (!tabUrl || !/^https?:/i.test(tabUrl)) return null;
+
     const bar = el('div', {class: 'views'});
+    bar.appendChild(viewButton('dom', `DOM (${tagTotal(views.dom)})`, false));
 
-    if (!views.remote) {
-        if (!tabUrl || !/^https?:/i.test(tabUrl)) return null;
-        bar.appendChild(
-            el('button', {
-                type: 'button',
-                class: 'btn',
-                text: remoteState === 'loading' ? 'Fetching…' : 'Check as crawler',
-                title: 'Re-request this URL without your cookies, the way a link preview would',
-                disabled: remoteState === 'loading' ? '' : null,
-                onclick: loadRemote,
-            })
-        );
-        return bar;
-    }
-
-    for (const [key, label] of [['dom', 'Page DOM'], ['remote', 'Anonymous fetch']]) {
+    if (views.remote) {
+        bar.appendChild(viewButton('remote', `Crawler (${tagTotal(views.remote)})`, viewsDiffer()));
+    } else {
+        const loading = remoteState === 'loading';
         bar.appendChild(
             el('button', {
                 type: 'button',
                 class: 'btn btn-view',
-                text: `${label} (${tagTotal(views[key])})`,
-                'aria-pressed': String(activeView === key),
-                onclick: () => {
-                    activeView = key;
-                    selectedImageIndex = 0;
-                    render();
-                },
+                text: loading ? 'Crawling…' : 'Crawler failed',
+                disabled: '',
+                title: loading
+                    ? 'Re-requesting this URL without your cookies, the way a link preview would'
+                    : `Could not re-request this URL: ${remoteError ?? 'unknown error'}`,
             })
         );
     }
+
     return bar;
 }
 
@@ -346,27 +375,36 @@ async function activeTab() {
     return tab;
 }
 
+/**
+ * Fires automatically once the DOM view is on screen. Deliberately does not switch
+ * the active view: on a page you are logged into, an anonymous request returns a
+ * different page (login wall, 404) whose tags may well be richer but describe
+ * something else entirely.
+ */
 async function loadRemote() {
-    if (remoteState === 'loading' || !tabUrl) return;
+    if (remoteState === 'loading' || !tabUrl || !/^https?:/i.test(tabUrl)) return;
 
     remoteState = 'loading';
     render();
 
     let result = null;
     try {
-        result = await browser.runtime.sendMessage({type: 'ogsniffer:fetch-remote', url: tabUrl});
+        result = await browser.runtime.sendMessage({
+            type: 'ogsniffer:fetch-remote',
+            url: tabUrl
+        });
     } catch (err) {
         result = {ok: false, error: err?.message ?? String(err)};
     }
 
-    remoteState = 'idle';
     if (result?.ok) {
+        remoteState = 'idle';
         views.remote = result.payload;
-        activeView = 'remote';
-        selectedImageIndex = 0;
     } else {
-        console.error('[OpenGraph Sniffer MHL] anonymous fetch failed:', result?.error);
-        toast(`Fetch failed: ${result?.error ?? 'unknown error'}`);
+        remoteState = 'error';
+        remoteError = result?.error ?? 'unknown error';
+        // No toast: this ran unprompted, so it reports itself on the button instead.
+        console.error('[OpenGraph Sniffer MHL] Crawler fetch failed:', remoteError);
     }
     render();
 }
@@ -392,6 +430,9 @@ async function load() {
     views.dom = payload;
     activeView = 'dom';
     render();
+
+    // Second opinion, fetched without cookies. Not awaited: the DOM view is already up.
+    loadRemote();
 }
 
 // Opening the popup is the scan: every open re-reads the live DOM.

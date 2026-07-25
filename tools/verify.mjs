@@ -274,7 +274,8 @@ try {
       runtime: {
         sendMessage: async (msg) => {
           if (msg?.type === 'ogsniffer:fetch-remote') {
-            // Stands in for the anonymous fetch: same shape, deliberately richer.
+            // Stands in for the anonymous crawler fetch. ?same=1 makes it agree with the DOM.
+            if (location.search.includes('same=1')) return {ok: true, payload: {...payload, view: 'remote'}};
             return {ok: true, payload: {...payload, view: 'remote',
               tags: [...payload.tags, {ns: 'og', key: 'og:remote-only', value: 'served to bots'}],
               counts: {...payload.counts, og: payload.counts.og + 1}}};
@@ -394,47 +395,65 @@ try {
         check('data: URL gets a synthetic name', save.names.dataUrl === '127.0.0.1-og.gif', save.names.dataUrl);
     }
 
-    // --- 5. crawler view -----------------------------------------------------
-    console.log('\n[5] "Check as crawler" swaps in the anonymous-fetch payload');
+    // --- 5. anonymous-fetch view ---------------------------------------------
+    console.log('\n[5] the anonymous fetch runs unprompted and is offered, not imposed');
     const remote = JSON.parse((await bidi.evaluate(
         context,
         `(async () => {
-            const trigger = [...document.querySelectorAll('.views .btn')].find(b => b.textContent.includes('crawler'));
-            if (!trigger) return JSON.stringify({missing: true});
-            trigger.click();
-            for (let i = 0; i < 40 && !document.querySelector('.btn-view'); i++) {
+            for (let i = 0; i < 60 && document.querySelectorAll('.btn-view[aria-pressed]').length < 2; i++) {
                 await new Promise(r => setTimeout(r, 50));
             }
-            const views = [...document.querySelectorAll('.btn-view')];
-            const before = document.querySelectorAll('.tag').length;
-            views.find(b => b.textContent.startsWith('Page DOM'))?.click();
+            const buttons = [...document.querySelectorAll('.btn-view')];
+            const domRows = document.querySelectorAll('.tag').length;
+            buttons.find(b => b.textContent.startsWith('Anonymous'))?.click();
             await new Promise(r => setTimeout(r, 50));
             return JSON.stringify({
-                labels: views.map(b => b.textContent),
-                remoteRows: before,
-                domRowsAfterSwitchBack: document.querySelectorAll('.tag').length,
-                pressedAfterSwitchBack: [...document.querySelectorAll('.btn-view')].map(b => b.getAttribute('aria-pressed')),
+                labels: buttons.map(b => b.textContent),
+                pressedOnArrival: buttons.map(b => b.getAttribute('aria-pressed')),
+                marked: buttons.filter(b => b.querySelector('.dot')).map(b => b.textContent),
+                domRows,
+                remoteRows: document.querySelectorAll('.tag').length,
+                pressedAfterSwitch: [...document.querySelectorAll('.btn-view')].map(b => b.getAttribute('aria-pressed')),
             });
         })()`
     )).value);
 
-    if (remote.missing) {
-        check('popup offers the crawler check', false, 'no "Check as crawler" button');
-    } else {
-        check('trigger becomes a two-way switch', remote.labels.length === 2, remote.labels.join(' | '));
-        check('switch is labelled with each view\'s tag count',
-            remote.labels[0].startsWith('Page DOM (') && remote.labels[1].startsWith('Anonymous fetch ('),
-            remote.labels.join(' | '));
-        check('crawler view renders its own, richer tag list',
-            remote.remoteRows === scan.tags.length + 1,
-            `${remote.remoteRows} rows vs ${scan.tags.length + 1} expected`);
-        check('switching back restores the DOM view',
-            remote.domRowsAfterSwitchBack === scan.tags.length,
-            `${remote.domRowsAfterSwitchBack} rows vs ${scan.tags.length}`);
-        check('only the active view is pressed',
-            JSON.stringify(remote.pressedAfterSwitchBack) === JSON.stringify(['true', 'false']),
-            JSON.stringify(remote.pressedAfterSwitchBack));
-    }
+    check('both views appear without any click', remote.labels.length === 2, remote.labels.join(' | '));
+    check('each view is labelled with its own tag count',
+        remote.labels[0].startsWith('Page DOM (') && remote.labels[1].startsWith('Anonymous fetch ('),
+        remote.labels.join(' | '));
+    check('the DOM view stays active on arrival',
+        JSON.stringify(remote.pressedOnArrival) === JSON.stringify(['true', 'false']),
+        JSON.stringify(remote.pressedOnArrival));
+    check('the DOM view is rendered, not the fetched one',
+        remote.domRows === scan.tags.length,
+        `${remote.domRows} rows vs ${scan.tags.length}`);
+    check('only the disagreeing view is marked',
+        remote.marked.length === 1 && remote.marked[0].startsWith('Anonymous fetch'),
+        remote.marked.join(' | '));
+    check('switching shows the fetched payload',
+        remote.remoteRows === scan.tags.length + 1,
+        `${remote.remoteRows} rows vs ${scan.tags.length + 1} expected`);
+    check('only the active view is pressed',
+        JSON.stringify(remote.pressedAfterSwitch) === JSON.stringify(['false', 'true']),
+        JSON.stringify(remote.pressedAfterSwitch));
+
+    // Same page, but with the stub agreeing: the marker must stay away.
+    await bidi.send('browsingContext.navigate', {
+        context,
+        url: `http://127.0.0.1:${HTTP_PORT}/popup/popup.html?same=1`,
+        wait: 'complete',
+    });
+    const agreeing = JSON.parse((await bidi.evaluate(
+        context,
+        `(async () => {
+            for (let i = 0; i < 60 && document.querySelectorAll('.btn-view[aria-pressed]').length < 2; i++) {
+                await new Promise(r => setTimeout(r, 50));
+            }
+            return JSON.stringify({dots: document.querySelectorAll('.btn-view .dot').length});
+        })()`
+    )).value);
+    check('agreeing views carry no marker', agreeing.dots === 0, `${agreeing.dots} dots`);
 
     console.log(
         failures.length ? `\n${failures.length} check(s) FAILED:\n  - ${failures.join('\n  - ')}\n` : '\nall checks passed\n'
