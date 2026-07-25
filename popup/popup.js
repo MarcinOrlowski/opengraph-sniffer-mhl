@@ -1,3 +1,15 @@
+/***********************************************************************
+ *
+ * OpenGraph Sniffer MHL
+ * Exposes page OpenGraph or Twitter Card tags, and lets you copy it!
+ *
+ * @author    Marcin Orlowski <mail (#) marcinOrlowski (.) com>
+ * @copyright ©2026 Marcin Orlowski
+ * @license   http://www.opensource.org/licenses/mit-license.php MIT
+ * @link      https://github.com/MarcinOrlowski/opengraph-sniffer-mhl
+ *
+ **********************************************************************/
+
 'use strict';
 
 const contentEl = document.getElementById('content');
@@ -373,10 +385,7 @@ async function activeTab() {
 }
 
 /**
- * Fires automatically once the DOM view is on screen. Deliberately does not switch
- * the active view: on a page you are logged into, an anonymous request returns a
- * different page (login wall, 404) whose tags may well be richer but describe
- * something else entirely.
+ * Fires automatically once the DOM view is on screen.
  */
 async function loadRemote() {
     if (remoteState === 'loading' || !tabUrl || !/^https?:/i.test(tabUrl)) return;

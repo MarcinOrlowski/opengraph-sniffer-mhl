@@ -1,11 +1,23 @@
+/***********************************************************************
+ *
+ * OpenGraph Sniffer MHL
+ * Exposes page OpenGraph or Twitter Card tags, and lets you copy it!
+ *
+ * @author    Marcin Orlowski <mail (#) marcinOrlowski (.) com>
+ * @copyright ©2026 Marcin Orlowski
+ * @license   http://www.opensource.org/licenses/mit-license.php MIT
+ * @link      https://github.com/MarcinOrlowski/opengraph-sniffer-mhl
+ *
+ **********************************************************************/
+
 :root {
-    --bg: #ffffff;
+    --bg: #fff;
     --fg: #15141a;
     --muted: #5b5b66;
     --line: #e0e0e6;
     --card: #f7f7fa;
     --accent: #0060df;
-    --accent-fg: #ffffff;
+    --accent-fg: #fff;
     --hover: #ededf0;
     --badge-og: #0060df;
     --badge-twitter: #1d9bf0;
@@ -22,7 +34,7 @@
         --accent: #0df;
         --accent-fg: #15141a;
         --hover: #37353f;
-        --badge-og: #00ddff;
+        --badge-og: #0df;
         --badge-twitter: #1d9bf0;
         --badge-other: #8f959e;
     }
@@ -155,7 +167,7 @@ body {
     width: 6px;
     height: 6px;
     border-radius: 50%;
-    background: currentColor;
+    background: currentcolor;
 }
 
 .btn-view[aria-pressed="true"] {

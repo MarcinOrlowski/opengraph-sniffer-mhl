@@ -1,3 +1,9 @@
+# ################################################################################ #
+#
+# Author: Marcin Orlowski <mail@marcinOrlowski.com>
+#
+# ################################################################################ #
+
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0
@@ -73,3 +79,20 @@ repos:
       - id: check-toml
       - id: pretty-format-json
         args: [ '--autofix', '--no-sort-keys' ]
+
+  # CSS linting and formatting with stylelint
+  # https://stylelint.io/
+  # https://github.com/stylelint/stylelint
+  - repo: local
+    hooks:
+      - id: stylelint
+        name: stylelint CSS linter and formatter
+        language: node
+        additional_dependencies:
+          - stylelint@16.1.0
+          - stylelint-config-standard@36.0.0
+        entry: stylelint
+        args: [--formatter, unix, --fix]
+        types_or: [css]
+        exclude: '.*\.min\.css'
+        fail_fast: false

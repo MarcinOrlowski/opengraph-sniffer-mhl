@@ -1,6 +1,15 @@
+# ################################################################################ #
+#
+# Author: Marcin Orlowski <mail@marcinOrlowski.com>
+#
+# ################################################################################ #
+#
 # Dev/CI toolbox for the extension: Node + web-ext + a real Firefox.
 # Nothing here is needed at runtime by the extension itself - it exists so the
 # host stays free of npm packages and Firefox test profiles.
+#
+# ################################################################################ #
+
 FROM node:22-bookworm-slim
 
 ARG WEB_EXT_VERSION=8.9.0

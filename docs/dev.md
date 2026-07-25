@@ -2,14 +2,13 @@
 
 ## Install
 
-**For a quick try (temporary, disappears on restart):**
-`about:debugging#/runtime/this-firefox` -> *Load Temporary Add-on…* -> pick `manifest.json`.
+For a quick try (temporary, disappears on restart), open `about:debugging#/runtime/this-firefox`.
+Then on `This Firefox`, use `Load Temporary Add-on…` and pick project's `manifest.json` file.
 
-**For daily use:** release Firefox only installs signed add-ons. Either run
-`web-ext sign` with your
-own [AMO API credentials](https://addons.mozilla.org/developers/addon/api/key/), or use Developer
-Edition / ESR with `xpinstall.signatures.required=false` in `about:config` and install the zip from
-`make package`.
+For daily use, take release Firefox only installs signed add-ons. Either run `web-ext sign` with
+your own [AMO API credentials](https://addons.mozilla.org/developers/addon/api/key/), or use
+Developer Edition / ESR with `xpinstall.signatures.required=false` in `about:config` and install the
+zip produced by `make package`.
 
 ## Development
 
@@ -47,8 +46,3 @@ Notes:
 
 Not covered automatically: the address bar icon show/hide and the content↔background messaging,
 which need an interactive browser. Check those with `make run`.
-
-## License
-
-- Written and copyrighted ©2026 by Marcin Orlowski \<mail (#) marcinorlowski (.) com>
-- This is open-source software licensed under the [MIT license](http://opensource.org/licenses/MIT)

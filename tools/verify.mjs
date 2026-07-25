@@ -1,7 +1,17 @@
 #!/usr/bin/env node
-'use strict';
 
-/**
+/* ******************************************************************************* *
+ *
+ * OpenGraph Sniffer MHL
+ * Exposes page OpenGraph or Twitter Card tags, and lets you copy it!
+ *
+ * @author    Marcin Orlowski <mail (#) marcinOrlowski (.) com>
+ * @copyright ©2026 Marcin Orlowski
+ * @license   http://www.opensource.org/licenses/mit-license.php MIT
+ * @link      https://github.com/MarcinOrlowski/opengraph-sniffer-mhl
+ *
+ * ******************************************************************************* *
+ *
  * End-to-end check, meant to be run inside the docker/ image (`make verify`).
  *
  *  1. boots headless Firefox with WebDriver BiDi enabled
@@ -10,7 +20,10 @@
  *  4. loads popup.html against a stubbed `browser` API -> proves the UI renders
  *
  * Exits non-zero on the first failed assertion set.
- */
+ *
+ * ****************************************************************************** */
+
+'use strict';
 
 import {spawn} from 'node:child_process';
 import {createServer} from 'node:http';
@@ -248,10 +261,15 @@ try {
         urls.join('\n        ')
     );
     check('apple-touch-icon NOT picked up', !urls.includes(`${base}/apple-touch.png`));
-    check('every candidate comes from a declared tag', scan.images.every((i) => i.source === 'og' || i.source === 'twitter'), `sources: ${scan.images.map((i) => i.source).join(',')}`);
-    check('exactly the four declared images', scan.images.length === 4, `got ${scan.images.length}`);
-    check('counts no longer report fallbacks', scan.counts.fallbackImages === undefined, JSON.stringify(scan.counts));
-    check('canonical resolved absolute', scan.canonical === `${base}/canonical-path`, String(scan.canonical));
+    check('every candidate comes from a declared tag',
+        scan.images.every((i) => i.source === 'og' || i.source === 'twitter'),
+        `sources: ${scan.images.map((i) => i.source).join(',')}`);
+    check('exactly the four declared images', scan.images.length === 4,
+        `got ${scan.images.length}`);
+    check('counts no longer report fallbacks',
+        scan.counts.fallbackImages === undefined, JSON.stringify(scan.counts));
+    check('canonical resolved absolute',
+        scan.canonical === `${base}/canonical-path`, String(scan.canonical));
 
     // --- 2b. the anonymous-fetch path (fetch -> DOMParser -> scanDocument) -----
     console.log('\n[2b] background parse path over the wire');

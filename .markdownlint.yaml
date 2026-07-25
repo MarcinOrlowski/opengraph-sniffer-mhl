@@ -1,17 +1,12 @@
-##################################################################################
+# ################################################################################ #
 #
-# qrcat by Marcin Orlowski
-# QR codes for cats who live in terminal.
+# Author: Marcin Orlowski <mail@marcinOrlowski.com>
 #
-# @author    Marcin Orlowski <mail@marcinOrlowski.com>
-# Copyright  ©2026 Marcin Orlowski <MarcinOrlowski.com>
-# @link      https://github.com/MarcinOrlowski/qrcat
-#
-##################################################################################
+# -------------------------------------------------------------------------------- -
 #
 # markdownlint project: https://github.com/DavidAnson/markdownlint
 #
-##################################################################################
+# ################################################################################ #
 
 # Default state for all rules
 default: true
@@ -178,7 +173,7 @@ MD032: true
 MD033:
   # Allowed elements
   # allowed_elements: []
-  allowed_elements: ['mail'] # MOR
+  allowed_elements: [ 'mail' ] # MOR
 
 # MD034/no-bare-urls - Bare URL used
 # MD034: true
@@ -228,7 +223,7 @@ MD043: false # MOR
 # MD044/proper-names - Proper names should have the correct capitalization
 MD044:
   # List of proper names
-  names: []
+  names: [ ]
   # Include code blocks
   code_blocks: true
 
