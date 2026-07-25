@@ -9,7 +9,7 @@
  * @link      https://github.com/MarcinOrlowski/opengraph-sniffer-mhl
  *
  * ****************************************************************************** */
-s
+
 'use strict';
 
 /**

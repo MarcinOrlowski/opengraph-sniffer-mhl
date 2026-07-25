@@ -4,6 +4,7 @@
   "version": "1.0.0",
   "description": "Exposes page OpenGraph or Twitter Card tags, and lets you easily copy any of the metadata or thumbnails.",
   "author": "Marcin Orlowski",
+  "homepage_url": "https://github.com/MarcinOrlowski/opengraph-sniffer-mhl",
   "browser_specific_settings": {
     "gecko": {
       "id": "opengraph-sniffer-mhl@marcinorlowski.com",

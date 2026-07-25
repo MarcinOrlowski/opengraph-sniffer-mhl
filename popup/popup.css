@@ -181,7 +181,8 @@ body {
     cursor: default;
 }
 
-.btn-copy {
+.btn-copy,
+.btn-link {
     flex: none;
     display: inline-flex;
     align-items: center;
@@ -193,14 +194,22 @@ body {
     background: transparent;
 }
 
-.btn-copy:hover {
+.btn-copy:hover,
+.btn-link:hover {
     background: var(--hover);
     color: var(--fg);
     filter: none;
 }
 
-.btn-copy svg {
+.btn-copy svg,
+.btn-link svg {
     display: block;
+}
+
+/* Sits at the far right of the head, which aligns on the baseline. */
+.btn-link {
+    margin-left: auto;
+    align-self: center;
 }
 
 /* ---- image thumbnails ---- */

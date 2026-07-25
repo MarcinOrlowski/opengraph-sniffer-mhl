@@ -441,5 +441,21 @@ async function load() {
     loadRemote();
 }
 
+/* chrome ------------------------------------------------------------------- */
+
+// The address lives in the manifest so it is declared exactly once.
+const homepageUrl = browser.runtime.getManifest().homepage_url;
+const homepageButton = document.getElementById('homepage');
+
+if (homepageUrl) {
+    homepageButton.title = homepageUrl;
+    homepageButton.addEventListener('click', () => {
+        browser.tabs.create({url: homepageUrl});
+        window.close();
+    });
+} else {
+    homepageButton.hidden = true;
+}
+
 // Opening the popup is the scan: every open re-reads the live DOM.
 load();

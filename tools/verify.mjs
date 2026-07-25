@@ -36,6 +36,7 @@ import {extname, join, normalize, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
+const manifest = JSON.parse(readFileSync(resolve(ROOT, 'manifest.json'), 'utf8'));
 const HTTP_PORT = 8765;
 const BIDI_PORT = 9222;
 
@@ -303,6 +304,7 @@ try {
         create: async () => {},
       },
       runtime: {
+        getManifest: () => (${JSON.stringify({homepage_url: manifest.homepage_url})}),
         sendMessage: async (msg) => {
           if (msg?.type === 'ogsniffer:fetch-remote') {
             // Stands in for the anonymous crawler fetch. ?same=1 makes it agree with the DOM.
@@ -351,6 +353,9 @@ try {
           copyLabel: document.querySelector('.btn-copy')?.getAttribute('aria-label') ?? null,
           copyTextLeft: [...document.querySelectorAll('.btn-copy')].some(b => b.textContent.trim() !== ''),
           brandLoaded: (document.querySelector('.brand')?.naturalWidth ?? 0) > 0,
+          homepageTitle: document.getElementById('homepage')?.title ?? null,
+          homepageIcon: Boolean(document.querySelector('#homepage svg')),
+          homepageHidden: document.getElementById('homepage')?.hidden ?? true,
           viewButtons: [...document.querySelectorAll('.views .btn')].map(b => b.textContent),
           pressed: [...document.querySelectorAll('.btn-view')].map(b => b.getAttribute('aria-pressed')),
         });
@@ -371,7 +376,7 @@ try {
         );
         check(
             'popup offers the image actions',
-            ['Save', 'Open', 'Copy as Markdown'].every((label) => dom.buttons.includes(label)),
+            ['Download', 'Open', 'Copy as Markdown'].every((label) => dom.buttons.includes(label)),
             dom.buttons.join(' | ')
         );
         check('one copy button per tag row', dom.copyButtons === scan.tags.length, `${dom.copyButtons} buttons vs ${scan.tags.length} tags`);
@@ -381,15 +386,19 @@ try {
         check('popup shows a thumbnail per candidate', dom.thumbs === scan.images.length, `${dom.thumbs} thumbs vs ${scan.images.length} images`);
         check('popup groups OpenGraph / Twitter / Other', dom.sections.length === 3, dom.sections.join(' | '));
         check('header icon resolves and renders', dom.brandLoaded);
+        check('header offers the project website button', !dom.homepageHidden && dom.homepageIcon,
+            `hidden=${dom.homepageHidden} icon=${dom.homepageIcon}`);
+        check('website button points at manifest homepage_url',
+            dom.homepageTitle === manifest.homepage_url, String(dom.homepageTitle));
     }
     check('popup logged no errors', bidi.logErrors.length === 0, bidi.logErrors.join('\n        '));
 
     // --- 4. Save button ------------------------------------------------------
-    console.log('\n[4] Save button hands the right request to browser.downloads');
+    console.log('\n[4] Download button hands the right request to browser.downloads');
     const saveProbe = await bidi.evaluate(
         context,
         `(async () => {
-      const btn = [...document.querySelectorAll('.btn')].find(b => b.textContent === 'Save');
+      const btn = [...document.querySelectorAll('.btn')].find(b => b.textContent === 'Download');
       if (!btn) return JSON.stringify({ missing: true });
       btn.click();
       await new Promise(r => setTimeout(r, 50));
@@ -413,11 +422,11 @@ try {
     const save = JSON.parse(saveProbe.value);
 
     if (save.missing) {
-        check('popup offers a Save button', false, 'no button labelled "Save"');
+        check('popup offers a Download button', false, 'no button labelled "Download"');
     } else {
-        check('Save downloads the selected image', save.plain.url === scan.images[0].url, String(save.plain.url));
-        check('Save writes straight to Downloads', save.plain.saveAs === false, `saveAs=${save.plain.saveAs}`);
-        check('Save uniquifies instead of overwriting', save.plain.conflictAction === 'uniquify');
+        check('Download fetches the selected image', save.plain.url === scan.images[0].url, String(save.plain.url));
+        check('Download writes straight to Downloads', save.plain.saveAs === false, `saveAs=${save.plain.saveAs}`);
+        check('Download uniquifies instead of overwriting', save.plain.conflictAction === 'uniquify');
         check('shift-click asks where to save', save.shifted.saveAs === true, `saveAs=${save.shifted.saveAs}`);
         check('filename from URL basename', save.names.basename === 'photo.png', save.names.basename);
         check('extension filled in from og:image:type', save.names.fromMime === 'img.jpg', save.names.fromMime);
@@ -436,7 +445,7 @@ try {
             }
             const buttons = [...document.querySelectorAll('.btn-view')];
             const domRows = document.querySelectorAll('.tag').length;
-            buttons.find(b => b.textContent.startsWith('Anonymous'))?.click();
+            buttons.find(b => b.textContent.startsWith('Crawler'))?.click();
             await new Promise(r => setTimeout(r, 50));
             return JSON.stringify({
                 labels: buttons.map(b => b.textContent),
@@ -451,7 +460,7 @@ try {
 
     check('both views appear without any click', remote.labels.length === 2, remote.labels.join(' | '));
     check('each view is labelled with its own tag count',
-        remote.labels[0].startsWith('Page DOM (') && remote.labels[1].startsWith('Anonymous fetch ('),
+        remote.labels[0].startsWith('DOM (') && remote.labels[1].startsWith('Crawler ('),
         remote.labels.join(' | '));
     check('the DOM view stays active on arrival',
         JSON.stringify(remote.pressedOnArrival) === JSON.stringify(['true', 'false']),
@@ -460,7 +469,7 @@ try {
         remote.domRows === scan.tags.length,
         `${remote.domRows} rows vs ${scan.tags.length}`);
     check('only the disagreeing view is marked',
-        remote.marked.length === 1 && remote.marked[0].startsWith('Anonymous fetch'),
+        remote.marked.length === 1 && remote.marked[0].startsWith('Crawler'),
         remote.marked.join(' | '));
     check('switching shows the fetched payload',
         remote.remoteRows === scan.tags.length + 1,
