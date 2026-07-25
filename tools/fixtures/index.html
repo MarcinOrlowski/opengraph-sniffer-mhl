@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+   <meta charset="utf-8"/>
+   <title>Fixture page</title>
+
+   <meta property="og:type" content="article"/>
+   <meta property="og:title" content="Fixture OG title"/>
+   <meta property="og:description" content="Fixture OG description"/>
+   <meta property="og:url" content="https://example.com/fixture"/>
+   <meta property="og:site_name" content="Fixture Site"/>
+   <meta property="og:image" content="img/relative-thumb.png"/>
+   <meta property="og:image:secure_url"
+         content="https://cdn.example.com/secure-thumb.png"/>
+   <meta property="og:image:width" content="1200"/>
+   <meta property="og:image:height" content="630"/>
+   <meta property="og:image:alt" content="A fixture thumbnail"/>
+   <meta property="og:image:type" content="image/png"/>
+   <meta property="og:image" content="https://cdn.example.com/second.png"/>
+
+   <!-- some sites use name= instead of property= -->
+   <meta name="twitter:card" content="summary_large_image"/>
+   <meta name="twitter:image" content="//cdn.example.com/protocol-relative.png"/>
+   <meta name="twitter:title" content="Fixture Twitter title"/>
+
+   <meta property="article:published_time" content="2026-07-01T10:00:00Z"/>
+   <meta name="description" content="should be ignored"/>
+   <meta property="og:empty" content=""/>
+
+   <link rel="canonical" href="/canonical-path"/>
+   <link rel="image_src" href="/image-src.png"/>
+   <link rel="apple-touch-icon" href="/apple-touch.png"/>
+   <meta itemprop="image" content="/itemprop.png"/>
+
+   <script type="application/ld+json">
+      {
+         "@context": "https://schema.org",
+         "@type": "Article",
+         "headline": "Fixture",
+         "image": [
+            "https://cdn.example.com/ld-one.png",
+            {
+               "@type": "ImageObject",
+               "url": "https://cdn.example.com/ld-two.png"
+            }
+         ],
+         "publisher": {
+            "@type": "Organization",
+            "logo": {
+               "url": "https://cdn.example.com/logo.png"
+            }
+         }
+      }
+   </script>
+</head>
+<body>
+<h1>Fixture</h1>
+</body>
+</html>

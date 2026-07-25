@@ -1,0 +1,25 @@
+{
+  "name": "opengraph-sniffer-mhl",
+  "version": "1.0.0",
+  "description": "Firefox extension that surfaces OpenGraph/Twitter Card metadata and lets you copy page metadata and thumbnails.",
+  "private": true,
+  "webExt": {
+    "sourceDir": ".",
+    "ignoreFiles": [
+      ".gitignore",
+      "docker",
+      "docker/**",
+      "tools",
+      "tools/**",
+      "Makefile",
+      "compose.yml",
+      "docs",
+      "docs/**",
+      "package.json",
+      "package-lock.json",
+      "node_modules/**",
+      "web-ext-artifacts/**",
+      "*.md"
+    ]
+  }
+}

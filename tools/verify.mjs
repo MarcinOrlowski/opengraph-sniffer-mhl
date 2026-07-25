@@ -1,0 +1,374 @@
+#!/usr/bin/env node
+'use strict';
+
+/**
+ * End-to-end check, meant to be run inside the docker/ image (`make verify`).
+ *
+ *  1. boots headless Firefox with WebDriver BiDi enabled
+ *  2. installs this extension as a temporary add-on -> proves the manifest is valid
+ *  3. loads a fixture page and runs content.js's scan() in it -> proves the scraping
+ *  4. loads popup.html against a stubbed `browser` API -> proves the UI renders
+ *
+ * Exits non-zero on the first failed assertion set.
+ */
+
+import {spawn} from 'node:child_process';
+import {createServer} from 'node:http';
+import {connect} from 'node:net';
+import {readFile} from 'node:fs/promises';
+import {mkdtempSync, readFileSync} from 'node:fs';
+import {setTimeout as delay} from 'node:timers/promises';
+import {tmpdir} from 'node:os';
+import {extname, join, normalize, resolve} from 'node:path';
+import {fileURLToPath} from 'node:url';
+
+const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
+const HTTP_PORT = 8765;
+const BIDI_PORT = 9222;
+
+const MIME = {
+    '.html': 'text/html; charset=utf-8',
+    '.js': 'text/javascript; charset=utf-8',
+    '.css': 'text/css; charset=utf-8',
+    '.svg': 'image/svg+xml',
+    '.png': 'image/png',
+};
+
+/*  assertions -------------------------------------------------------------- */
+
+const failures = [];
+
+function check(name, ok, detail = '') {
+    const mark = ok ? 'ok  ' : 'FAIL';
+    console.log(`  ${mark} ${name}${ok || !detail ? '' : `\n        ${detail}`}`);
+    if (!ok) failures.push(name);
+}
+
+/* static server ------------------------------------------------------------ */
+
+function startServer() {
+    const server = createServer(async (req, res) => {
+        const urlPath = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+        // Serve the repo, so both tools/fixtures/* and popup/* are reachable.
+        const filePath = join(ROOT, normalize(urlPath).replace(/^(\.\.[/\\])+/, ''));
+        if (!filePath.startsWith(ROOT)) {
+            res.writeHead(403).end('forbidden');
+            return;
+        }
+        try {
+            const body = await readFile(filePath);
+            res.writeHead(200, {'content-type': MIME[extname(filePath)] || 'application/octet-stream'});
+            res.end(body);
+        } catch {
+            res.writeHead(404).end('not found');
+        }
+    });
+    return new Promise((ok) => server.listen(HTTP_PORT, '127.0.0.1', () => ok(server)));
+}
+
+/* firefox ------------------------------------------------------------------ */
+
+function startFirefox() {
+    const profile = mkdtempSync(join(tmpdir(), 'ogsniffer-profile-'));
+    const proc = spawn(
+        'firefox',
+        [
+            '--headless',
+            '--no-remote',
+            '--profile', profile,
+            '--remote-debugging-port', String(BIDI_PORT),
+            '--remote-allow-system-access',
+            'about:blank',
+        ],
+        {stdio: ['ignore', 'pipe', 'pipe']}
+    );
+    proc.stderr.on('data', (chunk) => {
+        const text = String(chunk);
+        if (/error|fatal/i.test(text) && !/GFX1-/.test(text)) process.stderr.write(`  [firefox] ${text}`);
+    });
+    return proc;
+}
+
+async function waitForPort(port, timeoutMs = 60000) {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+        const up = await new Promise((ok) => {
+            const socket = connect(port, '127.0.0.1');
+            socket.once('connect', () => (socket.destroy(), ok(true)));
+            socket.once('error', () => ok(false));
+        });
+        if (up) return true;
+        await delay(250);
+    }
+    return false;
+}
+
+/* bidi client -------------------------------------------------------------- */
+
+class Bidi {
+    constructor(ws) {
+        this.ws = ws;
+        this.nextId = 1;
+        this.pending = new Map();
+        this.logErrors = [];
+        ws.addEventListener('message', (event) => {
+            const msg = JSON.parse(event.data);
+            if (msg.method === 'log.entryAdded' && msg.params?.level === 'error') {
+                this.logErrors.push(msg.params.text);
+            }
+            const entry = this.pending.get(msg.id);
+            if (!entry) return;
+            this.pending.delete(msg.id);
+            msg.type === 'error' ? entry.reject(new Error(`${msg.error}: ${msg.message}`)) : entry.resolve(msg.result);
+        });
+    }
+
+    static async connect(port) {
+        const ws = new WebSocket(`ws://127.0.0.1:${port}/session`);
+        await new Promise((ok, fail) => {
+            ws.addEventListener('open', ok, {once: true});
+            ws.addEventListener('error', () => fail(new Error('BiDi websocket refused')), {once: true});
+        });
+        return new Bidi(ws);
+    }
+
+    send(method, params = {}) {
+        const id = this.nextId++;
+        return new Promise((resolve_, reject) => {
+            this.pending.set(id, {resolve: resolve_, reject});
+            this.ws.send(JSON.stringify({id, method, params}));
+            setTimeout(() => {
+                if (this.pending.delete(id)) reject(new Error(`BiDi timeout: ${method}`));
+            }, 30000);
+        });
+    }
+
+    async evaluate(context, expression) {
+        const res = await this.send('script.evaluate', {
+            expression,
+            target: {context},
+            awaitPromise: true,
+        });
+        if (res.type === 'exception') {
+            throw new Error(`page threw: ${res.exceptionDetails?.text ?? 'unknown'}`);
+        }
+        return res.result;
+    }
+}
+
+/* main --------------------------------------------------------------------- */
+
+let server;
+let firefox;
+
+try {
+    server = await startServer();
+    firefox = startFirefox();
+
+    if (!(await waitForPort(BIDI_PORT))) {
+        throw new Error('Firefox never opened the BiDi port');
+    }
+    const bidi = await Bidi.connect(BIDI_PORT);
+    await bidi.send('session.new', {capabilities: {alwaysMatch: {}}});
+    await bidi.send('session.subscribe', {events: ['log.entryAdded']});
+
+    // --- 1. manifest / temporary install -------------------------------------
+    console.log('\n[1] extension installs');
+    try {
+        const installed = await bidi.send('webExtension.install', {
+            extensionData: {type: 'path', path: ROOT},
+        });
+        check('temporary add-on installs (manifest accepted)',
+            Boolean(installed.extension), JSON.stringify(installed));
+    } catch (err) {
+        check('temporary add-on installs (manifest accepted)', false, err.message);
+    }
+
+    const {contexts} = await bidi.send('browsingContext.getTree', {});
+    const context = contexts[0].context;
+
+    // --- 2. content.js scraping ----------------------------------------------
+    console.log('\n[2] content.js scan() against the fixture page');
+    const fixtureUrl = `http://127.0.0.1:${HTTP_PORT}/tools/fixtures/index.html`;
+    await bidi.send('browsingContext.navigate', {
+        context,
+        url: fixtureUrl,
+        wait: 'complete'
+    });
+
+    const contentSource = readFileSync(join(ROOT, 'content.js'), 'utf8');
+    const domOnly = contentSource.slice(0, contentSource.indexOf('let lastSignature'));
+    const scanResult = await bidi.evaluate(context,
+        `(() => { ${domOnly}; return JSON.stringify(scan()); })()`);
+    const scan = JSON.parse(scanResult.value);
+
+    const keys = scan.tags.map((t) => t.key);
+    const urls = scan.images.map((i) => i.url);
+    const base = `http://127.0.0.1:${HTTP_PORT}`;
+
+    check('og tags counted', scan.counts.og === 12, `got ${scan.counts.og}, keys: ${keys.join(', ')}`);
+    check('twitter tags counted', scan.counts.twitter === 3, `got ${scan.counts.twitter}`);
+    check('article: namespace captured', keys.includes('article:published_time'));
+    check('plain name=description ignored', !keys.includes('description'));
+    check('empty-content tag dropped', !keys.includes('og:empty'));
+
+    check(
+        'og:image:secure_url wins as primary image',
+        scan.images[0]?.url === 'https://cdn.example.com/secure-thumb.png',
+        `got ${scan.images[0]?.url}`
+    );
+    check('primary image carries width/height/alt', scan.images[0]?.width === '1200'
+        && scan.images[0]?.height === '630' && scan.images[0]?.alt === 'A fixture thumbnail');
+    // Relative values resolve against the document base URI, i.e. the fixture's directory.
+    check('relative og:image resolved absolute',
+        urls.includes(`${base}/tools/fixtures/img/relative-thumb.png`), urls.join('\n        '));
+    check('protocol-relative twitter:image resolved',
+        urls.includes('http://cdn.example.com/protocol-relative.png'));
+    check('second og:image kept', urls.includes('https://cdn.example.com/second.png'));
+    check('no duplicate image URLs', new Set(urls).size === urls.length);
+
+    check('link[rel=image_src] NOT picked up', !urls.includes(`${base}/image-src.png`));
+    check('itemprop=image NOT picked up', !urls.includes(`${base}/itemprop.png`));
+    check(
+        'JSON-LD images NOT picked up',
+        !urls.some((u) => u.includes('ld-one') || u.includes('ld-two') || u.includes('logo')),
+        urls.join('\n        ')
+    );
+    check('apple-touch-icon NOT picked up', !urls.includes(`${base}/apple-touch.png`));
+    check('every candidate comes from a declared tag', scan.images.every((i) => i.source === 'og' || i.source === 'twitter'), `sources: ${scan.images.map((i) => i.source).join(',')}`);
+    check('exactly the four declared images', scan.images.length === 4, `got ${scan.images.length}`);
+    check('counts no longer report fallbacks', scan.counts.fallbackImages === undefined, JSON.stringify(scan.counts));
+    check('canonical resolved absolute', scan.canonical === `${base}/canonical-path`, String(scan.canonical));
+
+    // --- 3. popup rendering --------------------------------------------------
+    console.log('\n[3] popup renders the scan payload');
+    const stub = `() => {
+    const payload = ${JSON.stringify(scan)};
+    globalThis.browser = {
+      tabs: {
+        query: async () => [{ id: 1, url: 'http://127.0.0.1/fixture' }],
+        sendMessage: async () => payload,
+        create: async () => {},
+      },
+      runtime: { sendMessage: async () => null },
+      downloads: {
+        download: async (options) => {
+          globalThis.__lastDownload = options;
+          return 1;
+        },
+      },
+    };
+  }`;
+    await bidi.send('script.addPreloadScript', {functionDeclaration: stub});
+    bidi.logErrors.length = 0;
+    await bidi.send('browsingContext.navigate', {
+        context,
+        url: `http://127.0.0.1:${HTTP_PORT}/popup/popup.html`,
+        wait: 'complete',
+    });
+
+    let dom = null;
+    for (let attempt = 0; attempt < 40 && !dom; attempt += 1) {
+        const probe = await bidi.evaluate(
+            context,
+            `(() => {
+        const card = document.querySelector('.card');
+        if (!card) return null;
+        return JSON.stringify({
+          tagRows: document.querySelectorAll('.tag').length,
+          sections: [...document.querySelectorAll('.section h2')].map(h => h.textContent),
+          // The fixture points at fake CDN hosts, so the <img> is expected to fail
+          // and be swapped for the .preview-missing placeholder.
+          previewSrc: document.querySelector('.preview')?.src ?? null,
+          previewFallback: Boolean(document.querySelector('.preview-missing')),
+          thumbs: document.querySelectorAll('.thumb').length,
+          buttons: [...document.querySelectorAll('.btn')].map(b => b.textContent),
+          copyButtons: document.querySelectorAll('.btn-copy').length,
+          copyIcons: document.querySelectorAll('.btn-copy > svg').length,
+          copyLabel: document.querySelector('.btn-copy')?.getAttribute('aria-label') ?? null,
+          copyTextLeft: [...document.querySelectorAll('.btn-copy')].some(b => b.textContent.trim() !== ''),
+          brandLoaded: (document.querySelector('.brand')?.naturalWidth ?? 0) > 0,
+        });
+      })()`
+        );
+        if (probe.value) dom = JSON.parse(probe.value);
+        else await delay(100);
+    }
+
+    if (!dom) {
+        check('popup rendered a card', false, 'no .card element appeared');
+    } else {
+        check('popup rendered every tag row', dom.tagRows === scan.tags.length, `${dom.tagRows} rows vs ${scan.tags.length} tags`);
+        check(
+            'popup previews it, or degrades to the placeholder',
+            dom.previewSrc === scan.images[0].url || dom.previewFallback,
+            `src=${dom.previewSrc} fallback=${dom.previewFallback}`
+        );
+        check(
+            'popup offers the image actions',
+            ['Save', 'Open', 'Copy as Markdown'].every((label) => dom.buttons.includes(label)),
+            dom.buttons.join(' | ')
+        );
+        check('one copy button per tag row', dom.copyButtons === scan.tags.length, `${dom.copyButtons} buttons vs ${scan.tags.length} tags`);
+        check('every copy button renders an icon', dom.copyIcons === dom.copyButtons, `${dom.copyIcons} icons vs ${dom.copyButtons} buttons`);
+        check('no leftover "Copy" label text', !dom.copyTextLeft);
+        check('icon button keeps an accessible name', (dom.copyLabel ?? '').startsWith('Copy: '), String(dom.copyLabel));
+        check('popup shows a thumbnail per candidate', dom.thumbs === scan.images.length, `${dom.thumbs} thumbs vs ${scan.images.length} images`);
+        check('popup groups OpenGraph / Twitter / Other', dom.sections.length === 3, dom.sections.join(' | '));
+        check('header icon resolves and renders', dom.brandLoaded);
+    }
+    check('popup logged no errors', bidi.logErrors.length === 0, bidi.logErrors.join('\n        '));
+
+    // --- 4. Save button ------------------------------------------------------
+    console.log('\n[4] Save button hands the right request to browser.downloads');
+    const saveProbe = await bidi.evaluate(
+        context,
+        `(async () => {
+      const btn = [...document.querySelectorAll('.btn')].find(b => b.textContent === 'Save');
+      if (!btn) return JSON.stringify({ missing: true });
+      btn.click();
+      await new Promise(r => setTimeout(r, 50));
+      const shift = new MouseEvent('click', { shiftKey: true, bubbles: true });
+      const plain = { ...globalThis.__lastDownload };
+      btn.dispatchEvent(shift);
+      await new Promise(r => setTimeout(r, 50));
+      return JSON.stringify({
+        plain,
+        shifted: globalThis.__lastDownload,
+        names: {
+          basename: suggestedFilename({ url: 'https://cdn.example.com/a/b/photo.png' }),
+          fromMime: suggestedFilename({ url: 'https://cdn.example.com/img?id=7', type: 'image/jpeg' }),
+          noPath: suggestedFilename({ url: 'https://cdn.example.com/' }),
+          sanitised: suggestedFilename({ url: 'https://cdn.example.com/we%20ird/na:me.png' }),
+          dataUrl: suggestedFilename({ url: 'data:image/gif;base64,R0lGOD', type: 'image/gif' }),
+        },
+      });
+    })()`
+    );
+    const save = JSON.parse(saveProbe.value);
+
+    if (save.missing) {
+        check('popup offers a Save button', false, 'no button labelled "Save"');
+    } else {
+        check('Save downloads the selected image', save.plain.url === scan.images[0].url, String(save.plain.url));
+        check('Save writes straight to Downloads', save.plain.saveAs === false, `saveAs=${save.plain.saveAs}`);
+        check('Save uniquifies instead of overwriting', save.plain.conflictAction === 'uniquify');
+        check('shift-click asks where to save', save.shifted.saveAs === true, `saveAs=${save.shifted.saveAs}`);
+        check('filename from URL basename', save.names.basename === 'photo.png', save.names.basename);
+        check('extension filled in from og:image:type', save.names.fromMime === 'img.jpg', save.names.fromMime);
+        check('pathless URL falls back to <host>-og', save.names.noPath === '127.0.0.1-og', save.names.noPath);
+        check('reserved characters stripped', save.names.sanitised === 'na_me.png', save.names.sanitised);
+        check('data: URL gets a synthetic name', save.names.dataUrl === '127.0.0.1-og.gif', save.names.dataUrl);
+    }
+
+    console.log(
+        failures.length ? `\n${failures.length} check(s) FAILED:\n  - ${failures.join('\n  - ')}\n` : '\nall checks passed\n'
+    );
+    process.exitCode = failures.length ? 1 : 0;
+} catch (err) {
+    console.error(`\nverify aborted: ${err.stack || err.message}\n`);
+    process.exitCode = 1;
+} finally {
+    firefox?.kill('SIGKILL');
+    server?.close();
+}

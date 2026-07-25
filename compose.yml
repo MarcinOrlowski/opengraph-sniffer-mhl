@@ -1,0 +1,31 @@
+services:
+  dev:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    image: ff-opengraph-sniffer-dev:latest
+    working_dir: /ext
+    # Run as the invoking host user so build artifacts are not root-owned.
+    user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
+    environment:
+      HOME: /tmp
+    volumes:
+      - .:/ext
+    command: [ "web-ext", "lint" ]
+
+  # Same image, but wired to the host X server so `web-ext run` shows a real
+  # Firefox window. Requires: xhost +SI:localuser:$(id -un)
+  gui:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    image: ff-opengraph-sniffer-dev:latest
+    working_dir: /ext
+    user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
+    environment:
+      HOME: /tmp
+      DISPLAY: "${DISPLAY:-:0}"
+    volumes:
+      - .:/ext
+      - /tmp/.X11-unix:/tmp/.X11-unix:rw
+    command: [ "web-ext", "run", "--browser-console" ]
