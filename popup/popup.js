@@ -195,11 +195,6 @@ function renderImageCard(images) {
     });
     card.appendChild(preview);
 
-    // const meta = el('p', {class: 'meta-line'}, [
-    //     el('span', {class: `badge ${image.source}`, text: image.label}),
-    // ]);
-    // card.appendChild(meta);
-
     card.appendChild(
         el('div', {class: 'row-actions'}, [
             el('button', {
