@@ -23,6 +23,7 @@
   ],
   "background": {
     "scripts": [
+      "lib/scan.js",
       "background.js"
     ]
   },
@@ -32,6 +33,7 @@
         "*://*/*"
       ],
       "js": [
+        "lib/scan.js",
         "content.js"
       ],
       "run_at": "document_idle",

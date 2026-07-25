@@ -33,7 +33,43 @@ async function applyPageAction(tabId, payload) {
     await browser.pageAction.show(tabId);
 }
 
+/**
+ * Re-requests the page the way a link-preview bot would: no cookies, so sites that
+ * serve an app shell to a logged-in session (x.com does) hand over the real card
+ * metadata instead. Runs here rather than in the popup because the background page
+ * holds the host permissions and outlives the popup.
+ */
+async function fetchAnonymously(url) {
+    if (!/^https?:$/i.test(new URL(url).protocol)) {
+        throw new Error('Only http(s) pages can be re-fetched');
+    }
+
+    const response = await fetch(url, {
+        credentials: 'omit',
+        redirect: 'follow',
+        cache: 'no-cache',
+        headers: {accept: 'text/html,application/xhtml+xml'},
+    });
+    if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`);
+    }
+
+    const html = await response.text();
+    // DOMParser does not run scripts, so untrusted markup is inert here.
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    const finalUrl = response.url || url;
+
+    return scanDocument(doc, {url: finalUrl, base: finalUrl, view: 'remote'});
+}
+
 browser.runtime.onMessage.addListener((message, sender) => {
+    if (message?.type === 'ogsniffer:fetch-remote' && typeof message.url === 'string') {
+        return fetchAnonymously(message.url).then(
+            (payload) => ({ok: true, payload}),
+            (err) => ({ok: false, error: err?.message ?? String(err)})
+        );
+    }
+
     if (message?.type === 'ogsniffer:update' && sender.tab?.id != null) {
         const tabId = sender.tab.id;
         cache.set(tabId, message.payload);

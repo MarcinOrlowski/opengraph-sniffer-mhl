@@ -6,6 +6,13 @@ const toastEl = document.getElementById('toast');
 let currentPayload = null;
 let selectedImageIndex = 0;
 
+// 'dom' is what this page declares right now; 'remote' is what an anonymous GET of
+// the same URL returns, which is what Slack/Signal/Discord actually preview.
+const views = {dom: null, remote: null};
+let activeView = 'dom';
+let remoteState = 'idle'; // idle | loading
+let tabUrl = null;
+
 /* helpers ------------------------------------------------------------------ */
 
 let toastTimer = null;
@@ -250,8 +257,53 @@ function renderTagSection(title, tags) {
     return section;
 }
 
+function tagTotal(payload) {
+    return payload ? payload.counts.og + payload.counts.twitter : 0;
+}
+
+/** Either the "check as crawler" trigger, or a DOM/crawler switch once both exist. */
+function renderSourceBar() {
+    const bar = el('div', {class: 'views'});
+
+    if (!views.remote) {
+        if (!tabUrl || !/^https?:/i.test(tabUrl)) return null;
+        bar.appendChild(
+            el('button', {
+                type: 'button',
+                class: 'btn',
+                text: remoteState === 'loading' ? 'Fetching…' : 'Check as crawler',
+                title: 'Re-request this URL without your cookies, the way a link preview would',
+                disabled: remoteState === 'loading' ? '' : null,
+                onclick: loadRemote,
+            })
+        );
+        return bar;
+    }
+
+    for (const [key, label] of [['dom', 'Page DOM'], ['remote', 'Anonymous fetch']]) {
+        bar.appendChild(
+            el('button', {
+                type: 'button',
+                class: 'btn btn-view',
+                text: `${label} (${tagTotal(views[key])})`,
+                'aria-pressed': String(activeView === key),
+                onclick: () => {
+                    activeView = key;
+                    selectedImageIndex = 0;
+                    render();
+                },
+            })
+        );
+    }
+    return bar;
+}
+
 function render() {
     contentEl.replaceChildren();
+    currentPayload = views[activeView];
+
+    const sourceBar = renderSourceBar();
+    if (sourceBar) contentEl.appendChild(sourceBar);
 
     if (!currentPayload) {
         contentEl.appendChild(el('p', {
@@ -294,9 +346,36 @@ async function activeTab() {
     return tab;
 }
 
+async function loadRemote() {
+    if (remoteState === 'loading' || !tabUrl) return;
+
+    remoteState = 'loading';
+    render();
+
+    let result = null;
+    try {
+        result = await browser.runtime.sendMessage({type: 'ogsniffer:fetch-remote', url: tabUrl});
+    } catch (err) {
+        result = {ok: false, error: err?.message ?? String(err)};
+    }
+
+    remoteState = 'idle';
+    if (result?.ok) {
+        views.remote = result.payload;
+        activeView = 'remote';
+        selectedImageIndex = 0;
+    } else {
+        console.error('[OpenGraph Sniffer MHL] anonymous fetch failed:', result?.error);
+        toast(`Fetch failed: ${result?.error ?? 'unknown error'}`);
+    }
+    render();
+}
+
 async function load() {
     const tab = await activeTab();
     if (!tab) return;
+
+    tabUrl = tab.url ?? null;
 
     let payload = null;
     try {
@@ -310,8 +389,10 @@ async function load() {
         });
     }
 
-    currentPayload = payload;
+    views.dom = payload;
+    activeView = 'dom';
     render();
 }
 
+// Opening the popup is the scan: every open re-reads the live DOM.
 load();

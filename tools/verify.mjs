@@ -196,10 +196,10 @@ try {
         wait: 'complete'
     });
 
-    const contentSource = readFileSync(join(ROOT, 'content.js'), 'utf8');
-    const domOnly = contentSource.slice(0, contentSource.indexOf('let lastSignature'));
+    // lib/scan.js is pure DOM work, so it can be evaluated straight into the page.
+    const libSource = readFileSync(join(ROOT, 'lib/scan.js'), 'utf8');
     const scanResult = await bidi.evaluate(context,
-        `(() => { ${domOnly}; return JSON.stringify(scan()); })()`);
+        `(() => { ${libSource}; return JSON.stringify(scanDocument(document, {url: location.href, base: document.baseURI, view: 'dom'})); })()`);
     const scan = JSON.parse(scanResult.value);
 
     const keys = scan.tags.map((t) => t.key);
@@ -240,6 +240,27 @@ try {
     check('counts no longer report fallbacks', scan.counts.fallbackImages === undefined, JSON.stringify(scan.counts));
     check('canonical resolved absolute', scan.canonical === `${base}/canonical-path`, String(scan.canonical));
 
+    // --- 2b. the anonymous-fetch path (fetch -> DOMParser -> scanDocument) -----
+    console.log('\n[2b] background parse path over the wire');
+    const parsed = JSON.parse((await bidi.evaluate(
+        context,
+        `(async () => {
+            ${libSource};
+            const response = await fetch(location.href, {credentials: 'omit', cache: 'no-cache'});
+            const doc = new DOMParser().parseFromString(await response.text(), 'text/html');
+            const url = response.url;
+            return JSON.stringify(scanDocument(doc, {url, base: url, view: 'remote'}));
+        })()`
+    )).value);
+
+    check('parsed document yields the same tags as the live DOM',
+        JSON.stringify(parsed.tags) === JSON.stringify(scan.tags),
+        `${parsed.tags.length} vs ${scan.tags.length}`);
+    check('parsed document resolves images against the response URL',
+        JSON.stringify(parsed.images.map((i) => i.url)) === JSON.stringify(urls),
+        parsed.images.map((i) => i.url).join('\n        '));
+    check('payload is tagged as the remote view', parsed.view === 'remote', String(parsed.view));
+
     // --- 3. popup rendering --------------------------------------------------
     console.log('\n[3] popup renders the scan payload');
     const stub = `() => {
@@ -250,7 +271,17 @@ try {
         sendMessage: async () => payload,
         create: async () => {},
       },
-      runtime: { sendMessage: async () => null },
+      runtime: {
+        sendMessage: async (msg) => {
+          if (msg?.type === 'ogsniffer:fetch-remote') {
+            // Stands in for the anonymous fetch: same shape, deliberately richer.
+            return {ok: true, payload: {...payload, view: 'remote',
+              tags: [...payload.tags, {ns: 'og', key: 'og:remote-only', value: 'served to bots'}],
+              counts: {...payload.counts, og: payload.counts.og + 1}}};
+          }
+          return null;
+        },
+      },
       downloads: {
         download: async (options) => {
           globalThis.__lastDownload = options;
@@ -288,6 +319,8 @@ try {
           copyLabel: document.querySelector('.btn-copy')?.getAttribute('aria-label') ?? null,
           copyTextLeft: [...document.querySelectorAll('.btn-copy')].some(b => b.textContent.trim() !== ''),
           brandLoaded: (document.querySelector('.brand')?.naturalWidth ?? 0) > 0,
+          viewButtons: [...document.querySelectorAll('.views .btn')].map(b => b.textContent),
+          pressed: [...document.querySelectorAll('.btn-view')].map(b => b.getAttribute('aria-pressed')),
         });
       })()`
         );
@@ -359,6 +392,48 @@ try {
         check('pathless URL falls back to <host>-og', save.names.noPath === '127.0.0.1-og', save.names.noPath);
         check('reserved characters stripped', save.names.sanitised === 'na_me.png', save.names.sanitised);
         check('data: URL gets a synthetic name', save.names.dataUrl === '127.0.0.1-og.gif', save.names.dataUrl);
+    }
+
+    // --- 5. crawler view -----------------------------------------------------
+    console.log('\n[5] "Check as crawler" swaps in the anonymous-fetch payload');
+    const remote = JSON.parse((await bidi.evaluate(
+        context,
+        `(async () => {
+            const trigger = [...document.querySelectorAll('.views .btn')].find(b => b.textContent.includes('crawler'));
+            if (!trigger) return JSON.stringify({missing: true});
+            trigger.click();
+            for (let i = 0; i < 40 && !document.querySelector('.btn-view'); i++) {
+                await new Promise(r => setTimeout(r, 50));
+            }
+            const views = [...document.querySelectorAll('.btn-view')];
+            const before = document.querySelectorAll('.tag').length;
+            views.find(b => b.textContent.startsWith('Page DOM'))?.click();
+            await new Promise(r => setTimeout(r, 50));
+            return JSON.stringify({
+                labels: views.map(b => b.textContent),
+                remoteRows: before,
+                domRowsAfterSwitchBack: document.querySelectorAll('.tag').length,
+                pressedAfterSwitchBack: [...document.querySelectorAll('.btn-view')].map(b => b.getAttribute('aria-pressed')),
+            });
+        })()`
+    )).value);
+
+    if (remote.missing) {
+        check('popup offers the crawler check', false, 'no "Check as crawler" button');
+    } else {
+        check('trigger becomes a two-way switch', remote.labels.length === 2, remote.labels.join(' | '));
+        check('switch is labelled with each view\'s tag count',
+            remote.labels[0].startsWith('Page DOM (') && remote.labels[1].startsWith('Anonymous fetch ('),
+            remote.labels.join(' | '));
+        check('crawler view renders its own, richer tag list',
+            remote.remoteRows === scan.tags.length + 1,
+            `${remote.remoteRows} rows vs ${scan.tags.length + 1} expected`);
+        check('switching back restores the DOM view',
+            remote.domRowsAfterSwitchBack === scan.tags.length,
+            `${remote.domRowsAfterSwitchBack} rows vs ${scan.tags.length}`);
+        check('only the active view is pressed',
+            JSON.stringify(remote.pressedAfterSwitchBack) === JSON.stringify(['true', 'false']),
+            JSON.stringify(remote.pressedAfterSwitchBack));
     }
 
     console.log(

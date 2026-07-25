@@ -7,18 +7,23 @@ Twitter Card metadata, and lets you grab the thumbnail URL in one click.
 
 ## Features
 
-* Adds an icon to the address bar whenever the current page declares OpenGraph or Twitter Card
+- Adds an icon to the address bar whenever the current page declares OpenGraph or Twitter Card
   tags. Nothing else. **Icon means the tags are there; no icon means they are not** - the
   extension never infers a thumbnail from other markup (`link[rel=image_src]`, `itemprop=image`,
   JSON-LD, `apple-touch-icon`), because then the icon would only ever mean "probably".
-* Clicking the icon opens a popup with:
-  * a preview of the social thumbnail, its dimensions/type/alt text and the tag it came from,
-  * **Copy image URL**, **Save**, **Open image**, **Copy as Markdown**,
-  * *Save* drops the image straight into your downloads folder, naming it after the URL (extension
+- Clicking the icon opens a popup with:
+  - a preview of the social thumbnail, its dimensions/type/alt text and the tag it came from,
+  - **Copy image URL**, **Save**, **Open image**, **Copy as Markdown**,
+  - *Save* drops the image straight into your downloads folder, naming it after the URL (extension
     filled in from `og:image:type` when the URL has none); shift-click it to pick the location
     instead,
-  * a thumbnail strip when the page declares more than one image candidate,
-  * every `og:`, `twitter:`, `article:`, `book:`, `profile:`, `video:`, `music:` and `fb:`
+  - **Check as crawler** - re-requests the same URL *without your cookies*, the way Slack,
+    Signal or Discord fetch it, then lets you switch between **Page DOM** and **Anonymous
+    fetch**. Sites that serve an app shell to logged-in sessions (x.com does exactly this)
+    declare placeholder tags in your browser and the real card metadata to anonymous
+    fetchers; this shows you both,
+  - a thumbnail strip when the page declares more than one image candidate,
+  - every `og:`, `twitter:`, `article:`, `book:`, `profile:`, `video:`, `music:` and `fb:`
     tag, each with its own copy button.
 
 Image URLs are resolved against the document base URI, so relative and protocol-relative
@@ -69,14 +74,14 @@ xhost +SI:localuser:$(id -un)
 `tools/verify.mjs` boots headless Firefox with WebDriver BiDi and asserts:
 
 1. the extension installs as a temporary add-on - i.e. the MV3 manifest is accepted;
-2. `content.js`'s `scan()` run against `tools/fixtures/index.html` finds the right tags, ranks
+1. `content.js`'s `scan()` run against `tools/fixtures/index.html` finds the right tags, ranks
    `og:image:secure_url` above `og:image` above `twitter:image`, resolves relative/protocol-relative
    URLs, drops empty tags, and never emits duplicates. The fixture also carries `image_src`,
    `itemprop=image`, JSON-LD and `apple-touch-icon` markup, and the checks assert that none of it
    reaches the results;
-3. `popup.html` renders that payload - every tag row, the primary image URL, the button set, the
+1. `popup.html` renders that payload - every tag row, the primary image URL, the button set, the
    thumbnail strip - with no console errors;
-4. the *Save* button hands `browser.downloads` the right URL and a sane filename, honours
+1. the *Save* button hands `browser.downloads` the right URL and a sane filename, honours
    shift-click for "save as", and never overwrites an existing file.
 
 Not covered automatically: the address bar icon show/hide and the content↔background messaging,
@@ -84,17 +89,18 @@ which need an interactive browser. Check those with `make run`.
 
 ## Layout
 
-| File                                 | Role                                              |
-|--------------------------------------|---------------------------------------------------|
-| `manifest.json`                      | Declares the page action and the content script   |
-| `content.js`                         | Does all the heavy lifting, reports to background |
-| `background.js`                      | Event page; drives the address bar icon           |
-| `popup/`                             | The sniffer UI                                    |
-| `icons/`                             | SVG icons                                         |
-| `docker/`, `Makefile`, `compose.yml` | Host-free toolchain                               |
-| `tools/`                             | BiDi-driven verification and its fixture page     |
+| File                                 | Role                                                              |
+| ------------------------------------ | ----------------------------------------------------------------- |
+| `manifest.json`                      | Declares the page action and the content script                   |
+| `lib/scan.js`                        | The scraper, shared by the content script and the background page |
+| `content.js`                         | Reports what the live DOM declares to the background              |
+| `background.js`                      | Event page; drives the address bar icon                           |
+| `popup/`                             | The sniffer UI                                                    |
+| `icons/`                             | SVG icons                                                         |
+| `docker/`, `Makefile`, `compose.yml` | Host-free toolchain                                               |
+| `tools/`                             | BiDi-driven verification and its fixture page                     |
 
 ## License
 
-* Written and copyrighted &copy;2026 by Marcin Orlowski <mail (#) marcinorlowski (.) com>
-* This is open-source software licensed under the [MIT license](http://opensource.org/licenses/MIT)
+- Written and copyrighted ©2026 by Marcin Orlowski \<mail (#) marcinorlowski (.) com>
+- This is open-source software licensed under the [MIT license](http://opensource.org/licenses/MIT)
