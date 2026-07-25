@@ -6,7 +6,7 @@
  * registered synchronously at top level and the cache is treated as disposable.
  */
 
-const ICON_ACTIVE = 'icons/icon.svg';
+const ICON_ACTIVE = 'img/icon.svg';
 
 /** @type {Map<number, object>} tabId -> last scan payload */
 const cache = new Map();

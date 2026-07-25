@@ -1,4 +1,4 @@
-![OpenGraph Sniffer MHL logo](icons/logo.webp)
+![OpenGraph Sniffer MHL logo](img/logo.webp)
 
 # OpenGraph Sniffer MHL for Firefox
 
@@ -6,7 +6,7 @@ A [Firefox](https://getfirefox.com) extension that tells you at a glance whether
 looking at ships [OpenGraph](https://en.wikipedia.org/wiki/Open_Graph_protocol) or Twitter Card
 metadata, and lets you grab the thumbnail URL in one click.
 
-![Demo](docs/demo.webp)
+![Demo](img/demo.webp)
 
 ## Features
 
