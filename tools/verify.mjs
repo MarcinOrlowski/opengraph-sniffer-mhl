@@ -225,6 +225,19 @@ try {
     check('protocol-relative twitter:image resolved',
         urls.includes('http://cdn.example.com/protocol-relative.png'));
     check('second og:image kept', urls.includes('https://cdn.example.com/second.png'));
+    // og:image:width/height/type describe og:image. They must not be pinned onto a
+    // twitter:image, which is frequently a different picture entirely.
+    const twitterCandidate = scan.images.find((i) => i.source === 'twitter');
+    check('twitter:image carries no og:image dimensions',
+        Boolean(twitterCandidate) && !twitterCandidate.width && !twitterCandidate.height,
+        JSON.stringify(twitterCandidate));
+    check('twitter:image carries no og:image type',
+        Boolean(twitterCandidate) && !twitterCandidate.type,
+        JSON.stringify(twitterCandidate));
+    check('twitter:image carries no og:image alt',
+        Boolean(twitterCandidate) && !twitterCandidate.alt,
+        JSON.stringify(twitterCandidate));
+
     check('no duplicate image URLs', new Set(urls).size === urls.length);
 
     check('link[rel=image_src] NOT picked up', !urls.includes(`${base}/image-src.png`));

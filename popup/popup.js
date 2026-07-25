@@ -183,21 +183,18 @@ function renderImageCard(images) {
     });
     card.appendChild(preview);
 
-    const meta = el('p', {class: 'meta-line'}, [
-        el('span', {class: `badge ${image.source}`, text: image.label}),
-    ]);
-    // The URL and alt text have their own rows in the tag list below; no need to repeat them.
-    if (image.width && image.height) meta.appendChild(el('span', {text: `${image.width}×${image.height}`}));
-    if (image.type) meta.appendChild(el('span', {text: image.type}));
-    card.appendChild(meta);
+    // const meta = el('p', {class: 'meta-line'}, [
+    //     el('span', {class: `badge ${image.source}`, text: image.label}),
+    // ]);
+    // card.appendChild(meta);
 
     card.appendChild(
         el('div', {class: 'row-actions'}, [
             el('button', {
                 type: 'button',
                 class: 'btn',
-                text: 'Save',
-                title: 'Save the image. Shift-click to choose target folder',
+                text: 'Download',
+                title: 'Download the image. Shift-click to choose target folder',
                 onclick: (event) => save(image, event.shiftKey),
             }),
             el('button', {
