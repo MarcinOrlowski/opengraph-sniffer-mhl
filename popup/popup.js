@@ -246,10 +246,22 @@ function renderThumbs(images) {
     return strip;
 }
 
+// Which groups the user has opened. Survives re-renders (view switch, thumbnail
+// pick) but not a popup close: every open starts collapsed.
+const openSections = new Set();
+
 function renderTagSection(title, tags) {
     if (!tags.length) return null;
 
-    const section = el('section', {class: 'section'}, [el('h2', {text: `${title} (${tags.length})`})]);
+    const section = el('details', {
+        class: 'section',
+        open: openSections.has(title) ? '' : null,
+        ontoggle: (event) => {
+            if (event.target.open) openSections.add(title);
+            else openSections.delete(title);
+        },
+    }, [el('summary', {}, [el('h2', {text: `${title} (${tags.length})`})])]);
+
     for (const tag of tags) {
         section.appendChild(
             el('div', {class: 'tag'}, [

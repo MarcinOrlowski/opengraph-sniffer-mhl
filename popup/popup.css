@@ -247,6 +247,27 @@ body {
     color: var(--muted);
 }
 
+.section > summary {
+    cursor: pointer;
+    user-select: none;
+    padding: 2px 0;
+}
+
+.section > summary:hover h2 {
+    color: var(--fg);
+}
+
+.section[open] > summary {
+    margin-bottom: 4px;
+}
+
+/* The heading carries the label styling; inside the summary it is just text next
+   to the disclosure triangle, so it must not claim a line or a margin of its own. */
+.section > summary h2 {
+    display: inline;
+    margin: 0;
+}
+
 .tag {
     display: flex;
     align-items: flex-start;

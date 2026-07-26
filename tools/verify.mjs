@@ -342,6 +342,8 @@ try {
         return JSON.stringify({
           tagRows: document.querySelectorAll('.tag').length,
           sections: [...document.querySelectorAll('.section h2')].map(h => h.textContent),
+          foldable: document.querySelectorAll('details.section > summary').length,
+          openOnArrival: [...document.querySelectorAll('details.section')].filter(d => d.open).length,
           // The fixture points at fake CDN hosts, so the <img> is expected to fail
           // and be swapped for the .preview-missing placeholder.
           previewSrc: document.querySelector('.preview')?.src ?? null,
@@ -385,6 +387,8 @@ try {
         check('icon button keeps an accessible name', (dom.copyLabel ?? '').startsWith('Copy: '), String(dom.copyLabel));
         check('popup shows a thumbnail per candidate', dom.thumbs === scan.images.length, `${dom.thumbs} thumbs vs ${scan.images.length} images`);
         check('popup groups OpenGraph / Twitter / Other', dom.sections.length === 3, dom.sections.join(' | '));
+        check('every tag group folds', dom.foldable === dom.sections.length, `${dom.foldable} summaries vs ${dom.sections.length} groups`);
+        check('groups start collapsed', dom.openOnArrival === 0, `${dom.openOnArrival} open`);
         check('header icon resolves and renders', dom.brandLoaded);
         check('header offers the project website button', !dom.homepageHidden && dom.homepageIcon,
             `hidden=${dom.homepageHidden} icon=${dom.homepageIcon}`);
@@ -392,6 +396,33 @@ try {
             dom.homepageTitle === manifest.homepage_url, String(dom.homepageTitle));
     }
     check('popup logged no errors', bidi.logErrors.length === 0, bidi.logErrors.join('\n        '));
+
+    // --- 3b. folding ----------------------------------------------------------
+    console.log('\n[3b] tag groups fold on demand');
+    const folding = JSON.parse((await bidi.evaluate(
+        context,
+        `(async () => {
+            document.querySelector('details.section > summary').click();
+            await new Promise(r => setTimeout(r, 50));
+            const opened = document.querySelectorAll('details.section[open]');
+            const snapshot = {
+                openAfterClick: opened.length,
+                openedLabel: opened[0]?.querySelector('h2')?.textContent ?? null,
+                rowsRevealed: document.querySelectorAll('details.section[open] .tag').length,
+            };
+            // Re-render with the same image selected, so section 4 still sees images[0].
+            document.querySelectorAll('.thumb')[0]?.click();
+            await new Promise(r => setTimeout(r, 50));
+            snapshot.openAfterRerender = document.querySelectorAll('details.section[open]').length;
+            return JSON.stringify(snapshot);
+        })()`
+    )).value);
+
+    check('clicking a group opens exactly that one', folding.openAfterClick === 1, `${folding.openAfterClick} open`);
+    check('the first group is OpenGraph', (folding.openedLabel ?? '').startsWith('OpenGraph ('), String(folding.openedLabel));
+    check("opening reveals that group's rows", folding.rowsRevealed === scan.counts.og,
+        `${folding.rowsRevealed} rows vs ${scan.counts.og}`);
+    check('the open group survives a re-render', folding.openAfterRerender === 1, `${folding.openAfterRerender} open`);
 
     // --- 4. Save button ------------------------------------------------------
     console.log('\n[4] Download button hands the right request to browser.downloads');
