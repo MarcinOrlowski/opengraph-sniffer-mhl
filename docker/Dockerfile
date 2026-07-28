@@ -12,7 +12,7 @@
 
 FROM node:22-bookworm-slim
 
-ARG WEB_EXT_VERSION=8.9.0
+ARG WEB_EXT_VERSION=10.5.0
 ARG FIREFOX_PRODUCT=firefox-latest-ssl
 
 RUN apt-get update && apt-get install -y --no-install-recommends \

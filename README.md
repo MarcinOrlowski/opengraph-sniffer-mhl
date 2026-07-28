@@ -17,7 +17,7 @@ metadata, and lets you grab the thumbnail URL in one click.
 
 ## Requirements
 
-- Firefox 127 or newer.
+- Firefox 142 or newer.
 - Permissions:
   - access to page content to read the tags,
   - `downloads` for the image `Download` button,

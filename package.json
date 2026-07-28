@@ -19,7 +19,9 @@
       "package-lock.json",
       "node_modules/**",
       "web-ext-artifacts/**",
-      "*.md"
+      "*.md",
+      "img/*.webp",
+      "img/logo.svg"
     ]
   }
 }
