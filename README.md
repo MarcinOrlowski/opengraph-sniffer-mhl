@@ -23,6 +23,10 @@ metadata, and lets you grab the thumbnail URL in one click.
   - `downloads` for the image `Download` button,
   - `clipboardWrite` for the copy tags actions.
 
+## Installation
+
+- Mozzila Addons: https://addons.mozilla.org/firefox/addon/opengraph-sniffer-mhl/
+
 ## License
 
 - Written and copyrighted ©2026 by Marcin Orlowski \<mail (#) marcinorlowski (.) com>
