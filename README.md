@@ -4,7 +4,7 @@
 
 A [Firefox](https://getfirefox.com) extension that tells you at a glance whether the page you are
 looking at ships [OpenGraph](https://en.wikipedia.org/wiki/Open_Graph_protocol) or Twitter Card
-metadata, and lets you grab the thumbnail URL in one click.
+metadata, and lets you grab these tags with one click, including page thumbnail.
 
 ![Demo](img/demo.webp)
 
